@@ -13,8 +13,12 @@ daily log-slope of the established (ineligible) games, which tracks the
 platform drift: viral weeks drift up, normal weeks are flat, quiet weeks
 drift down, empty weeks drift down hardest.  In an empty week the answer is
 [], because any pick scores 0 there.  The list length also adapts to the
-week type (quiet 4 / normal 7 / viral 10): with only 2-4 breakouts in a
-quiet week, a long list dilutes the NDCG-like score.
+week type (quiet 3 / normal 7 / viral 10): with only 2-4 breakouts in a
+quiet week, a long list dilutes the NDCG-like score -- even a correct first
+pick scores 0.39 with 4 picks but 0.47 with 3.  A one-day spike guard
+demotes games whose last day is over 10x their own earlier baseline
+(a flat game with a single huge day; such spikes fade within days), but
+never touches new launches, which have no baseline to spike against.
 
 Reads /input/<id>.in, writes /output/<id>.out (argv input/output paths also
 accepted, for local testing).  Python 3.13 standard library only.
@@ -38,7 +42,11 @@ W = [0.339429, -0.084469, 0.256286, 0.722676, 0.333877, 0.273896,
 B = -4.997813
 
 GATE = 0.15          # minimum model probability to be picked
-MAX_PICK = {"quiet": 4, "normal": 7, "viral": 10}
+# A quiet week holds only 2-4 breakouts, and the score's denominator grows
+# with the list length: even a correct first pick scores just 1/2.56 = 0.39
+# with 4 picks (below the 0.4 bar) but 1/2.13 = 0.47 with 3, so quiet weeks
+# list 3.  On the practice quiet weeks this lifts p02/p03 0.64 -> 0.77.
+MAX_PICK = {"quiet": 3, "normal": 7, "viral": 10}
 # Median log-slope of established games: empty < -0.017 <= quiet < -0.002
 # <= normal < 0.014 <= viral (practice weeks: empty -0.025..-0.022,
 # quiet -0.012..-0.003, normal -0.000..+0.003, viral +0.026..+0.027).
@@ -64,6 +72,26 @@ def slope_of(daily):
         return 0.0
     s = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den
     return max(-0.3, min(0.5, s))
+
+
+def spike_ratio(game):
+    """Last day vs the game's own earlier baseline: the median of its
+    nonzero daily counts before the last day.  None when fewer than 7
+    nonzero prior days -- a new launch has no baseline a spike could sit
+    on, so launches are never penalised here.  A game flat for a week
+    whose last day is 10x its own baseline had one day's spike, and the
+    rules say such spikes fade within days: across the 12 practice
+    snapshots, 52 eligible games sit above 10x and none broke out."""
+    daily = list(game.get("daily_visits") or [])
+    if len(daily) < 14:  # brief's example carries only 7 counts
+        daily = [0] * (14 - len(daily)) + daily
+    prior = sorted(v for v in daily[:-1] if v > 0)
+    if len(prior) < 7:
+        return None
+    base = prior[len(prior) // 2]
+    if base <= 0:
+        return None
+    return daily[-1] / base
 
 
 def features(game):
@@ -156,7 +184,14 @@ def solve(snapshot):
         if (g.get("visits") or 0) >= 25000:
             continue
         feat, _ = features(g)
-        scored.append((probability(feat), str(g.get("id"))))
+        p = probability(feat)
+        # One-day spike on a flat baseline: the last day is a fluke that
+        # fades within days, not a trend -- demote it hard.  New launches
+        # (no baseline) are untouched: spike_ratio returns None for them.
+        r = spike_ratio(g)
+        if r is not None and r > 10.0:
+            p *= 0.2
+        scored.append((p, str(g.get("id"))))
     scored.sort(key=lambda t: (-t[0], t[1]))
     limit = MAX_PICK[wtype]
     return [gid for p, gid in scored if p >= GATE][:limit]

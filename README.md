@@ -4,4 +4,4 @@
 
 # Undervisited Radar: Rank the Next Roblox Breakout
 
-A logistic forecaster over per-game momentum, projected 30-day coverage of the 100,000-visit bar, favorites rate, session length and age, plus a week-type gate read off the platform drift of established games: in a week where nothing breaks out it answers with an empty list, and the shortlist length adapts to the week (quiet 4 / normal 7 / viral 10). Reads `/input/<id>.in`, writes `/output/<id>.out`. Python 3.13 standard library only.
+A logistic forecaster over per-game momentum, projected 30-day coverage of the 100,000-visit bar, favorites rate, session length and age, plus a week-type gate read off the platform drift of established games: in a week where nothing breaks out it answers with an empty list, and the shortlist length adapts to the week (quiet 3 / normal 7 / viral 10). A one-day spike guard demotes games whose last day is over 10x their own earlier baseline, since single-day spikes fade within days. Reads `/input/<id>.in`, writes `/output/<id>.out`. Python 3.13 standard library only.
